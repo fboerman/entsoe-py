@@ -504,6 +504,34 @@ def parse_contracted_reserve_zip(zip_contents: bytes, tz: str, label: str) -> pd
     return df
 
 
+def parse_contracted_reserve_documents(zip_contents: bytes, tz: str) -> pd.DataFrame:
+    """
+    Parse quantities and prices from a ZIP archive of contracted reserve
+    documents, keeping each document in its own columns. Documents for the
+    same period, such as separate auction rounds, are not combined.
+
+    Returns
+    -------
+    pd.DataFrame
+        Column levels: allocation decision time (NaT if the document has
+        none), document mRID, and '<direction> Quantity' or '<direction> Prices'.
+    """
+    frames = {}
+    with zipfile.ZipFile(BytesIO(zip_contents), 'r') as arc:
+        for f in arc.infolist():
+            if not f.filename.endswith('xml'):
+                continue
+            xml_text = arc.read(f)
+            header = bs4.BeautifulSoup(xml_text, 'html.parser')
+            allocation = header.find('allocationdecision_dateandortime.datetime')
+            key = (pd.Timestamp(allocation.text) if allocation else pd.NaT,
+                   header.find('mrid').text)
+            quantity = parse_contracted_reserve(xml_text, tz, 'quantity').droplevel(0, axis=1)
+            prices = parse_contracted_reserve(xml_text, tz, 'procurement_price.amount').droplevel(0, axis=1)
+            frames[key] = quantity.add_suffix(' Quantity').join(prices.add_suffix(' Prices'))
+    return pd.concat(frames, axis=1, names=['allocation_time', 'mrid']).sort_index().sort_index(axis=1)
+
+
 def parse_contracted_reserve(xml_text, tz, label):
     """
     Parameters
