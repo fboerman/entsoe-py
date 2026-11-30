@@ -15,6 +15,7 @@ from .mappings import Area, NEIGHBOURS, lookup_area
 from .parsers import parse_prices, parse_loads, parse_generation, \
     parse_installed_capacity_per_plant, parse_crossborder_flows, \
     parse_unavailabilities, parse_contracted_reserve, parse_contracted_reserve_zip, \
+    parse_contracted_reserve_documents, \
     parse_imbalance_prices_zip, parse_imbalance_volumes_zip, parse_netpositions, \
     parse_procured_balancing_capacity_zip, parse_water_hydro, parse_aggregated_bids, \
     parse_activated_balancing_energy_prices, parse_offshore_unavailability, parse_imbalance_volumes
@@ -2245,7 +2246,8 @@ class EntsoePandasClient(EntsoeRawClient):
             start: pd.Timestamp,
             end: pd.Timestamp,
             psr_type: Optional[str] = None,
-            offset: int = 0) -> pd.DataFrame:
+            offset: int = 0,
+            per_document: bool = False) -> pd.DataFrame:
         """
         Parameters
         ----------
@@ -2260,6 +2262,10 @@ class EntsoePandasClient(EntsoeRawClient):
             filter query for a specific psr type
         offset : int
             offset for querying more than 100 documents
+        per_document : bool
+            keep each document (for example each auction round) in its own
+            columns instead of returning one value per timestamp; the columns
+            get two extra levels, allocation_time and mrid
 
         Returns
         -------
@@ -2270,6 +2276,9 @@ class EntsoePandasClient(EntsoeRawClient):
             country_code=area, start=start, end=end,
             process_type=process_type, type_marketagreement_type=type_marketagreement_type,
             psr_type=psr_type, offset=offset)
+        if per_document:
+            df = parse_contracted_reserve_documents(zip_contents, area.tz)
+            return df.truncate(before=start, after=end)
         df_quantity = parse_contracted_reserve_zip(zip_contents, area.tz, "quantity")
         df_quantity.columns = df_quantity.columns.droplevel()
         df_prices = parse_contracted_reserve_zip(zip_contents, area.tz, "procurement_price.amount")

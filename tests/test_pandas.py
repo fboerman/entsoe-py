@@ -173,6 +173,20 @@ def test_query_intraday_offered_capacity(client, country_code_from, country_code
 #     basic_checks(result)
 
 
+def test_query_contracted_reserve_prices_procured_capacity_per_document(client):
+    # SE1 FCR on this day comes in two documents, one per auction round. Svenska kraftnät's open data
+    # (fcr_capacity_market) has 84.2 MW at 18.0 EUR/MW and 23.2 MW at 10.0 EUR/MW for the first hour
+    start = pd.Timestamp("20250406", tz="Europe/Stockholm")
+    result = client.query_contracted_reserve_prices_procured_capacity(
+        'SE_1', start=start, end=pd.Timestamp("20250407", tz="Europe/Stockholm"),
+        process_type='A52', type_marketagreement_type='A01', per_document=True
+    )
+    basic_checks(result)
+    first_hour = result.loc[start].unstack()
+    pairs = first_hour[['Symmetric Quantity', 'Symmetric Prices']].itertuples(index=False, name=None)
+    assert sorted(pairs) == [(23.2, 10.0), (84.2, 18.0)]
+
+
 def test_query_procured_balancing_capacity_keeps_all_offset_pages(client):
     # 126 bids on this day: 100 at offset 0 and 26 at offset 100, both pages numbering mRIDs from 1
     result = client.query_procured_balancing_capacity(
